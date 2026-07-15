@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BT Consulting Word Hunt</title>
+  <style>
+    /* =============================================
+       RESET & BASE
+    ============================================= */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #F8FAFC;
+      --primary:     #0F172A;
+      --accent:      #14B8A6;
+      --accent-dim:  #CCFBF1;
+      --accent-dark: #0F766E;
+      --card:        #FFFFFF;
+      --border:      #E2E8F0;
+      --muted:       #64748B;
+      --found-bg:    #CCFBF1;
+      --found-text:  #0F766E;
+      --hint-bg:     #FEF9C3;
+      --hint-border: #EAB308;
+      --danger:      #EF4444;
+      --radius:      12px;
+      --shadow:      0 1px 3px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.06);
+      --shadow-lg:   0 8px 32px rgba(0,0,0,.12);
+      --cell-size:   clamp(24px, 3.5vw, 38px);
+      --font-mono:   'Courier New', Courier, monospace;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--primary);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* =============================================
+       LAYOUT
+    ============================================= */
+    .app-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .header-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-dim);
+      color: var(--accent-dark);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .header h1 {
+      font-size: clamp(22px, 4vw, 36px);
+      font-weight: 800;
+      letter-spacing: -.02em;
+      color: var(--primary);
+    }
+    .header h1 span { color: var(--accent); }
+    .header p {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 8px;
+      max-width: 480px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .header p strong { color: var(--primary); }
+
+    /* Stats bar */
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+    }
+    .stat-pill .stat-icon { font-size: 16px; }
+    .stat-pill .stat-label { color: var(--muted); font-weight: 400; margin-right: 2px; }
+    #progress-text .stat-count { color: var(--accent-dark); }
+    #timer-display { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 18px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s ease;
+      white-space: nowrap;
+    }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #1e293b; }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--primary);
+      border-color: var(--border);
+      box-shadow: var(--shadow);
+    }
+    .btn-secondary:hover { background: #f1f5f9; }
+    .btn-accent {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-accent:hover { background: var(--accent-dark); }
+
+    /* Main two-col layout */
+    .game-layout {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 768px) {
+      .game-layout { grid-template-columns: 1fr; }
+    }
+
+    /* =============================================
+       GRID
+    ============================================= */
+    .grid-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      border: 1px solid var(--border);
+      overflow: auto;          /* allow scroll on tiny screens */
+    }
+
+    #word-grid {
+      display: inline-grid;
+      gap: 2px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .grid-cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: calc(var(--cell-size) * 0.44);
+      font-weight: 700;
+      letter-spacing: 0;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background .08s, color .08s, transform .08s;
+      text-transform: uppercase;
+      color: var(--primary);
+      background: transparent;
+      border: 1px solid transparent;
+      position: relative;
+    }
+    .grid-cell:hover {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      transform: scale(1.1);
+    }
+    .grid-cell.selecting {
+      background: #BAE6FD;
+      color: #0C4A6E;
+      border-color: #38BDF8;
+      transform: scale(1.08);
+      z-index: 1;
+    }
+    .grid-cell.found {
+      background: var(--found-bg) !important;
+      color: var(--found-text) !important;
+      border-color: var(--accent) !important;
+    }
+    .grid-cell.hint {
+      background: var(--hint-bg) !important;
+      border-color: var(--hint-border) !important;
+      color: #713F12 !important;
+      animation: hint-pulse 0.6s ease infinite alternate;
+    }
+    @keyframes hint-pulse {
+      from { box-shadow: 0 0 0 0 rgba(234,179,8,.4); }
+      to   { box-shadow: 0 0 0 6px rgba(234,179,8,0); }
+    }
+
+    /* =============================================
+       CLUES PANEL
+    ============================================= */
+    .clues-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .clues-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .clues-header h2 {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .progress-ring {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-dark);
+    }
+    .clue-list {
+      list-style: none;
+      padding: 8px 0;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+    .clue-item {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      cursor: default;
+      transition: background .1s;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .clue-item:last-child { border-bottom: none; }
+    .clue-item:hover { background: #f8fafc; }
+
+    /* Numbered badge */
+    .clue-num {
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--border);
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+      transition: background .2s, color .2s;
+    }
+    .clue-text {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      flex: 1;
+      transition: color .2s, text-decoration .2s;
+    }
+
+    /* Found state: green badge + strikethrough text */
+    .clue-item.found .clue-num {
+      background: var(--accent);
+      color: #fff;
+    }
+    .clue-item.found .clue-text {
+      color: #94a3b8;
+      text-decoration: line-through;
+    }
+
+    /* =============================================
+       DIRECTIONS LEGEND
+    ============================================= */
+    .directions-note {
+      margin-top: 14px;
+      padding: 12px 16px;
+      background: #f8fafc;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.8;
+    }
+    .directions-note strong { color: var(--primary); display: block; margin-bottom: 4px; }
+
+    /* =============================================
+       CELEBRATION OVERLAY
+    ============================================= */
+    #celebration {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,.6);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+    #celebration.visible { display: flex; }
+    .celebration-card {
+      background: var(--card);
+      border-radius: 20px;
+      padding: 48px 40px;
+      text-align: center;
+      max-width: 400px;
+      width: 90%;
+      box-shadow: var(--shadow-lg);
+      animation: pop-in .4s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes pop-in {
+      from { transform: scale(.6); opacity: 0; }
+      to   { transform: scale(1);  opacity: 1; }
+    }
+    .celebration-emoji { font-size: 56px; line-height: 1.2; }
+    .celebration-card h2 {
+      font-size: 26px;
+      font-weight: 800;
+      margin: 16px 0 8px;
+      letter-spacing: -.02em;
+    }
+    .celebration-card p { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+    .celebration-time {
+      display: inline-block;
+      background: var(--accent-dim);
+      color: var(--accent-dark);
+      font-weight: 700;
+      font-size: 14px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      margin: 12px 0 24px;
+    }
+    .confetti-container {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 998;
+      overflow: hidden;
+    }
+    .confetti-piece {
+      position: absolute;
+      top: -10px;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      animation: confetti-fall linear forwards;
+    }
+    @keyframes confetti-fall {
+      0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+    }
+
+    /* =============================================
+       RESPONSIVE
+    ============================================= */
+    @media (max-width: 480px) {
+      :root { --cell-size: clamp(20px, 6.5vw, 28px); }
+      .grid-card { padding: 12px; }
+      .celebration-card { padding: 32px 24px; }
+    }
+    /* =============================================
+       TOAST NOTIFICATION
+    ============================================= */
+    #share-toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      z-index: 1100;
+      opacity: 0;
+      transition: opacity .25s ease, transform .25s ease;
+      white-space: nowrap;
+      pointer-events: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+    #share-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    #share-toast .toast-icon { margin-right: 6px; }
+
+    /* Share button variant */
+    .btn-teams {
+      background: #6264A7;
+      color: #fff;
+      border-color: transparent;
+    }
+    .btn-teams:hover { background: #4f517e; }
+  </style>
+</head>
+<body>
+
+<!-- ===== CONFETTI LAYER ===== -->
+<div class="confetti-container" id="confetti-container"></div>
+
+<!-- ===== SHARE TOAST ===== -->
+<div id="share-toast" role="status" aria-live="polite"></div>
+
+<!-- ===== CELEBRATION MODAL ===== -->
+<div id="celebration" role="dialog" aria-modal="true" aria-labelledby="celeb-title">
+  <div class="celebration-card">
+    <div class="celebration-emoji">🎉</div>
+    <h2 id="celeb-title">Congratulations!</h2>
+    <p>You found every BT consulting term!</p>
+    <div class="celebration-time" id="celeb-time"></div>
+    <!-- Rank & stats populated by celebrate() -->
+    <div id="celeb-rank" style="margin-bottom:6px;font-size:15px;font-weight:700;color:var(--primary);"></div>
+    <div id="celeb-stats" style="font-size:12px;color:var(--muted);margin-bottom:20px;"></div>
+    <p style="color:#94a3b8;font-size:12px;margin-bottom:16px;">Ready for another round?</p>
+    <div style="display:flex;flex-direction:column;gap:10px;align-items:center;">
+      <button class="btn btn-teams" onclick="shareInTeams()" style="width:100%;justify-content:center;">
+        💬 Share in Teams
+      </button>
+      <button class="btn btn-primary" onclick="newGame(); document.getElementById('celebration').classList.remove('visible')" style="width:100%;justify-content:center;">
+        🔄 New Puzzle
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== APP ===== -->
+<div class="app-shell">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-badge">🧩 BT Consulting</div>
+    <h1>Consulting <span>Word Hunt</span></h1>
+    <p>Find <strong>10 hidden consulting terms</strong> in the grid.<br>
+       Words run horizontal, vertical, diagonal — forward &amp; backward.</p>
+  </header>
+
+  <!-- Stats bar -->
+  <div class="stats-bar">
+    <div class="stat-pill" id="progress-text">
+      <span class="stat-icon">🎯</span>
+      <span class="stat-label">Found</span>
+      <span class="stat-count" id="found-count">0</span>&nbsp;/&nbsp;10
+    </div>
+    <div class="stat-pill">
+      <span class="stat-icon">⏱</span>
+      <span class="stat-label">Time</span>
+      <span id="timer-display">00:00</span>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-primary" onclick="newGame()">🔄 New Puzzle</button>
+    <button class="btn btn-secondary" onclick="resetGame()">↺ Reset</button>
+    <button class="btn btn-accent" id="hint-btn" onclick="showHint()">💡 Hint</button>
+  </div>
+
+  <!-- Game layout -->
+  <div class="game-layout">
+
+    <!-- Grid card -->
+    <div class="grid-card">
+      <div id="word-grid" aria-label="Word search grid"></div>
+      <div class="directions-note">
+        <strong>Selection tip</strong>
+        Click a start letter, drag (or click an end letter) to select a word.
+        Works in any direction.
+      </div>
+    </div>
+
+    <!-- Clues panel -->
+    <aside class="clues-card" aria-label="Word clues">
+      <div class="clues-header">
+        <h2>Clues</h2>
+        <div class="progress-ring" id="clues-progress">0 / 10</div>
+      </div>
+      <ul class="clue-list" id="clue-list"></ul>
+    </aside>
+
+  </div>
+</div>
+
+<script>
+/* =============================================
+   WORD LIST & CLUES
+============================================= */
+const WORD_DATA = [
+  { word: 'CAPABILITY',  clue: 'What an organization must be able to do to achieve its business objectives.' },
+  { word: 'OUTCOME',     clue: 'The business value achieved—not just the work delivered.' },
+  { word: 'DISCOVERY',   clue: 'The phase where consultants seek to understand the problem before proposing solutions.' },
+  { word: 'STAKEHOLDER', clue: 'Anyone who can influence, impact, or is impacted by a project or decision.' },
+  { word: 'PERSONA',     clue: 'A fictional representation of a target user based on research and insights.' },
+  { word: 'GAP',         clue: 'The difference between the current state and the desired future state.' },
+  { word: 'HYPOTHESIS',  clue: 'An assumption that needs to be validated through evidence or experimentation.' },
+  { word: 'ECOSYSTEM',   clue: 'A network of interconnected organizations, technologies, or services that create value together.' },
+  { word: 'DASHBOARD',   clue: 'A visual interface that consolidates key metrics and insights for decision-making.' },
+  { word: 'TRUST',       clue: 'The foundation of every successful client relationship and lasting business partnership.' },
+];
+
+const GRID_SIZE = 18;
+const ALPHABET  = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/* =============================================
+   STATE
+============================================= */
+let grid        = [];        // 2-D array of letters
+let placements  = [];        // [{word, cells:[{r,c}]}]
+let foundWords  = new Set();
+let selecting   = false;
+let startCell   = null;      // {r, c}
+let currentSelection = [];   // [{r,c}]
+let timerInterval = null;
+let elapsed     = 0;
+let hintTimeout = null;
+let hintsUsed   = 0;       // count of hints requested this game
+
+/* =============================================
+   UTILITY
+============================================= */
+const randInt  = (n)   => Math.floor(Math.random() * n);
+const shuffle  = (arr) => arr.sort(() => Math.random() - .5);
+const fmtTime  = (s)   => `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+
+/** All 8 directions: [dr, dc] */
+const DIRS = [
+  [0,1],[0,-1],[1,0],[-1,0],
+  [1,1],[1,-1],[-1,1],[-1,-1]
+];
+
+/* =============================================
+   GRID GENERATION
+============================================= */
+function buildGrid() {
+  // Init empty grid
+  grid = Array.from({length: GRID_SIZE}, () => Array(GRID_SIZE).fill(''));
+  placements = [];
+
+  // Shuffle word order for variety
+  const words = shuffle([...WORD_DATA]);
+
+  for (const wd of words) {
+    placeWord(wd.word);
+  }
+
+  // Fill remaining cells with random letters
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (!grid[r][c]) {
+        grid[r][c] = ALPHABET[randInt(26)];
+      }
+    }
+  }
+}
+
+function placeWord(word) {
+  const tries = 200;
+  for (let t = 0; t < tries; t++) {
+    const [dr, dc] = DIRS[randInt(8)];
+    // Compute valid start ranges
+    const rowRange = dr === 1 ? GRID_SIZE - word.length : dr === -1 ? word.length - 1 : 0;
+    const colRange = dc === 1 ? GRID_SIZE - word.length : dc === -1 ? word.length - 1 : 0;
+
+    const r0 = dr === 1  ? randInt(GRID_SIZE - word.length)
+             : dr === -1 ? randInt(GRID_SIZE - word.length) + word.length - 1
+             : randInt(GRID_SIZE);
+    const c0 = dc === 1  ? randInt(GRID_SIZE - word.length)
+             : dc === -1 ? randInt(GRID_SIZE - word.length) + word.length - 1
+             : randInt(GRID_SIZE);
+
+    // Check fit
+    const cells = [];
+    let ok = true;
+    for (let i = 0; i < word.length; i++) {
+      const r = r0 + dr * i;
+      const c = c0 + dc * i;
+      if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) { ok = false; break; }
+      if (grid[r][c] !== '' && grid[r][c] !== word[i]) { ok = false; break; }
+      cells.push({r, c});
+    }
+
+    if (ok) {
+      for (let i = 0; i < word.length; i++) {
+        grid[cells[i].r][cells[i].c] = word[i];
+      }
+      placements.push({ word, cells });
+      return true;
+    }
+  }
+  // If placement fails after 200 tries, try again (should be rare on 18x18)
+  return false;
+}
+
+/* =============================================
+   RENDER GRID
+============================================= */
+function renderGrid() {
+  const el = document.getElementById('word-grid');
+  el.style.gridTemplateColumns = `repeat(${GRID_SIZE}, var(--cell-size))`;
+  el.innerHTML = '';
+
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'grid-cell';
+      cell.textContent = grid[r][c];
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+
+      // Mouse: start & move only; release handled at container level
+      cell.addEventListener('mousedown',  onCellMouseDown);
+      cell.addEventListener('mouseenter', onCellMouseEnter);
+
+      // Touch events (per-cell for start; move/end at container level)
+      cell.addEventListener('touchstart', onTouchStart, {passive: false});
+
+      el.appendChild(cell);
+    }
+  }
+
+  // Single mouseup on the grid container — catches release on any cell
+  el.addEventListener('mouseup', onGridMouseUp);
+
+  // Touch move/end on container so sliding across cells works
+  el.addEventListener('touchmove', onTouchMove,  {passive: false});
+  el.addEventListener('touchend',  onTouchEnd);
+
+  // Cancel if pointer released completely outside the grid
+  document.addEventListener('mouseup', onDocumentMouseUp);
+}
+
+/* =============================================
+   RENDER CLUES
+============================================= */
+function renderClues() {
+  const list = document.getElementById('clue-list');
+  list.innerHTML = '';
+  WORD_DATA.forEach((wd, i) => {
+    const li = document.createElement('li');
+    li.className = 'clue-item';
+    // ID keyed to word so markFound can still look it up
+    li.id = `clue-${wd.word}`;
+    li.innerHTML = `
+      <div class="clue-num">${i + 1}</div>
+      <div class="clue-text">${wd.clue}</div>
+    `;
+    list.appendChild(li);
+  });
+}
+
+/* =============================================
+   SELECTION LOGIC
+============================================= */
+function cellFromEl(el) {
+  return { r: parseInt(el.dataset.r), c: parseInt(el.dataset.c) };
+}
+
+/** Get all cells in a straight line from start → end (or empty if not valid direction) */
+function getLineCells(r0, c0, r1, c1) {
+  const dr = r1 - r0, dc = c1 - c0;
+  const len = Math.max(Math.abs(dr), Math.abs(dc));
+  if (len === 0) return [{ r: r0, c: c0 }];
+  // Must be horizontal, vertical, or diagonal
+  const stepR = dr === 0 ? 0 : dr / Math.abs(dr);
+  const stepC = dc === 0 ? 0 : dc / Math.abs(dc);
+  if (Math.abs(dr) !== Math.abs(dc) && dr !== 0 && dc !== 0) return [];
+  const cells = [];
+  for (let i = 0; i <= len; i++) {
+    cells.push({ r: r0 + stepR * i, c: c0 + stepC * i });
+  }
+  return cells;
+}
+
+function onCellMouseDown(e) {
+  e.preventDefault();
+  startCell = cellFromEl(e.currentTarget);
+  selecting = true;
+  currentSelection = [startCell];
+  refreshSelectionHighlight([startCell]);
+}
+
+function onCellMouseEnter(e) {
+  if (!selecting || !startCell) return;
+  const end = cellFromEl(e.currentTarget);
+  currentSelection = getLineCells(startCell.r, startCell.c, end.r, end.c);
+  refreshSelectionHighlight(currentSelection);
+}
+
+/** Fired on the grid container — reliably fires after any cell mouseup */
+function onGridMouseUp(e) {
+  if (!selecting) return;
+  selecting = false;
+  // Determine end cell from the event target (the cell the mouse was released on)
+  const target = e.target.closest('.grid-cell');
+  if (target) {
+    const end = cellFromEl(target);
+    currentSelection = getLineCells(startCell.r, startCell.c, end.r, end.c);
+  }
+  checkSelection(currentSelection);
+  startCell = null;
+  currentSelection = [];
+  refreshSelectionHighlight([]);
+}
+
+/** Fired on document — only cancels if the mouseup happened outside the grid */
+function onDocumentMouseUp(e) {
+  if (!selecting) return;
+  if (e.target.closest('#word-grid')) return; // handled by onGridMouseUp
+  selecting = false;
+  refreshSelectionHighlight([]);
+  startCell = null;
+  currentSelection = [];
+}
+
+function cancelSelection() {
+  if (selecting) {
+    selecting = false;
+    refreshSelectionHighlight([]);
+    startCell = null;
+    currentSelection = [];
+  }
+}
+
+/** Touch support — start fires per-cell, move/end fire on the container */
+function getTouchCell(e) {
+  const touch = e.touches[0] || e.changedTouches[0];
+  const el = document.elementFromPoint(touch.clientX, touch.clientY);
+  if (el && el.classList.contains('grid-cell')) return el;
+  return null;
+}
+
+function onTouchStart(e) {
+  e.preventDefault();
+  const el = e.currentTarget;
+  startCell = cellFromEl(el);
+  selecting = true;
+  currentSelection = [startCell];
+  refreshSelectionHighlight([startCell]);
+}
+
+function onTouchMove(e) {
+  e.preventDefault();
+  if (!selecting || !startCell) return;
+  const el = getTouchCell(e);
+  if (!el) return;
+  const end = cellFromEl(el);
+  currentSelection = getLineCells(startCell.r, startCell.c, end.r, end.c);
+  refreshSelectionHighlight(currentSelection);
+}
+
+function onTouchEnd(e) {
+  if (!selecting) return;
+  selecting = false;
+  checkSelection(currentSelection);
+  startCell = null;
+  currentSelection = [];
+  refreshSelectionHighlight([]);
+}
+
+/** Highlight cells currently being dragged */
+function refreshSelectionHighlight(cells) {
+  // Clear all .selecting (not .found)
+  document.querySelectorAll('.grid-cell.selecting').forEach(el => el.classList.remove('selecting'));
+  for (const {r, c} of cells) {
+    const el = getCellEl(r, c);
+    if (el && !el.classList.contains('found')) el.classList.add('selecting');
+  }
+}
+
+function getCellEl(r, c) {
+  return document.querySelector(`.grid-cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+/* =============================================
+   CHECK SELECTION
+============================================= */
+function checkSelection(cells) {
+  if (cells.length < 2) return;
+
+  const selected = cells.map(({r,c}) => grid[r][c]).join('');
+  const reversed = selected.split('').reverse().join('');
+
+  for (const placement of placements) {
+    if (foundWords.has(placement.word)) continue;
+    if (placement.word === selected || placement.word === reversed) {
+      markFound(placement);
+      return;
+    }
+  }
+}
+
+function markFound(placement) {
+  foundWords.add(placement.word);
+
+  // Highlight cells
+  for (const {r, c} of placement.cells) {
+    const el = getCellEl(r, c);
+    if (el) {
+      el.classList.remove('selecting', 'hint');
+      el.classList.add('found');
+    }
+  }
+
+  // Mark clue
+  const clueEl = document.getElementById(`clue-${placement.word}`);
+  if (clueEl) clueEl.classList.add('found');
+
+  updateProgress();
+
+  if (foundWords.size === WORD_DATA.length) {
+    setTimeout(celebrate, 400);
+  }
+}
+
+function updateProgress() {
+  const n = foundWords.size;
+  document.getElementById('found-count').textContent = n;
+  document.getElementById('clues-progress').textContent = `${n} / 10`;
+}
+
+/* =============================================
+   HINT
+============================================= */
+function showHint() {
+  if (hintTimeout) { clearTimeout(hintTimeout); removeHint(); }
+
+  const unfound = placements.filter(p => !foundWords.has(p.word));
+  if (unfound.length === 0) return;
+
+  hintsUsed++; // track for sharing
+
+  const pick = unfound[randInt(unfound.length)];
+  for (const {r,c} of pick.cells) {
+    const el = getCellEl(r, c);
+    if (el && !el.classList.contains('found')) el.classList.add('hint');
+  }
+
+  hintTimeout = setTimeout(removeHint, 2500);
+}
+
+function removeHint() {
+  document.querySelectorAll('.grid-cell.hint').forEach(el => el.classList.remove('hint'));
+}
+
+/* =============================================
+   TIMER
+============================================= */
+function startTimer() {
+  stopTimer();
+  elapsed = 0;
+  document.getElementById('timer-display').textContent = '00:00';
+  timerInterval = setInterval(() => {
+    elapsed++;
+    document.getElementById('timer-display').textContent = fmtTime(elapsed);
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+}
+
+/* =============================================
+   CONSULTING RANK (based on time + hints)
+============================================= */
+function getConsultingRank(seconds, hints) {
+  // Score: start at 1000, deduct 2pts/sec and 50pts/hint
+  const score = Math.max(0, 1000 - seconds * 2 - hints * 50);
+  let rank;
+  if      (score >= 900) rank = '🥇 Senior Partner';
+  else if (score >= 750) rank = '🥈 Principal';
+  else if (score >= 600) rank = '🥉 Manager';
+  else if (score >= 400) rank = '📊 Consultant';
+  else                   rank = '🌱 Analyst';
+  return { score, rank };
+}
+
+/* =============================================
+   CELEBRATION
+============================================= */
+function celebrate() {
+  stopTimer();
+  const { score, rank } = getConsultingRank(elapsed, hintsUsed);
+
+  document.getElementById('celeb-time').textContent   = `⏱ Completed in ${fmtTime(elapsed)}`;
+  document.getElementById('celeb-rank').textContent   = rank;
+  document.getElementById('celeb-stats').textContent  =
+    `Score: ${score} pts  •  Hints used: ${hintsUsed}`;
+
+  document.getElementById('celebration').classList.add('visible');
+  launchConfetti();
+}
+
+/* =============================================
+   SHARE IN TEAMS
+============================================= */
+function shareInTeams() {
+  const { score, rank } = getConsultingRank(elapsed, hintsUsed);
+
+  const message =
+`🧩 BT Consulting Word Hunt
+🏆 ${rank}
+Score: ${score} pts
+Time: ${fmtTime(elapsed)}
+Hints Used: ${hintsUsed}
+I completed this month's BT Consulting Word Hunt!
+Can you beat my score? 🚀
+#BTSignal #WordHunt`;
+
+  // 1. Copy to clipboard
+  const copyPromise = navigator.clipboard
+    ? navigator.clipboard.writeText(message)
+    : Promise.resolve(fallbackCopy(message));
+
+  copyPromise.then(() => {
+    // 2. Attempt Teams deep link
+    const teamsUrl = `https://teams.microsoft.com/l/chat/0/0?message=${encodeURIComponent(message)}`;
+
+    // Try opening the protocol link; browsers that have Teams installed will
+    // hand off to the desktop app. Others will fall through to the web URL.
+    let opened = false;
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+
+    // Use a short timeout: if the protocol handler fired, the page stays
+    // visible; if not, we open the web fallback.
+    const fallbackTimer = setTimeout(() => {
+      if (!document.hidden) {
+        window.open(teamsUrl, '_blank', 'noopener');
+      }
+      document.body.removeChild(iframe);
+    }, 1200);
+
+    iframe.src = `msteams://l/chat/0/0?message=${encodeURIComponent(message)}`;
+    iframe.onload = () => { clearTimeout(fallbackTimer); document.body.removeChild(iframe); };
+
+    showToast('📋 Results copied! Opening Microsoft Teams…');
+  }).catch(() => {
+    // Clipboard failed (e.g. non-secure context) — show paste instruction
+    showToast('📋 Paste your results into any Teams chat or channel.');
+  });
+}
+
+/** Fallback clipboard copy for non-HTTPS contexts */
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try { document.execCommand('copy'); } catch(e) {}
+  document.body.removeChild(ta);
+}
+
+/* =============================================
+   TOAST HELPER
+============================================= */
+let toastTimer = null;
+function showToast(msg) {
+  const toast = document.getElementById('share-toast');
+  toast.textContent = msg;
+  toast.classList.add('visible');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('visible');
+  }, 3500);
+}
+
+function launchConfetti() {
+  const colors = ['#14B8A6','#0F172A','#F59E0B','#EF4444','#8B5CF6','#10B981'];
+  const container = document.getElementById('confetti-container');
+  container.innerHTML = '';
+  for (let i = 0; i < 90; i++) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = colors[randInt(colors.length)];
+    const dur = 2 + Math.random() * 2;
+    const delay = Math.random() * 1;
+    piece.style.animation = `confetti-fall ${dur}s ${delay}s linear forwards`;
+    piece.style.transform = `rotate(${randInt(360)}deg)`;
+    container.appendChild(piece);
+  }
+  // Clean up after animation
+  setTimeout(() => { container.innerHTML = ''; }, 5000);
+}
+
+/* =============================================
+   GAME LIFECYCLE
+============================================= */
+function newGame() {
+  stopTimer();
+  if (hintTimeout) { clearTimeout(hintTimeout); hintTimeout = null; }
+  foundWords.clear();
+  hintsUsed = 0;
+  selecting = false;
+  startCell = null;
+  currentSelection = [];
+
+  buildGrid();
+  renderGrid();
+  renderClues();
+  updateProgress();
+  startTimer();
+}
+
+function resetGame() {
+  stopTimer();
+  if (hintTimeout) { clearTimeout(hintTimeout); hintTimeout = null; }
+  foundWords.clear();
+  hintsUsed = 0;
+  selecting = false;
+  startCell = null;
+  currentSelection = [];
+
+  // Re-render same grid (no re-generation), just clear found states
+  document.querySelectorAll('.grid-cell').forEach(el => {
+    el.classList.remove('found', 'selecting', 'hint');
+  });
+  document.querySelectorAll('.clue-item').forEach(el => el.classList.remove('found'));
+  updateProgress();
+  startTimer();
+}
+
+/* =============================================
+   INIT
+============================================= */
+newGame();
+</script>
+</body>
+</html>
